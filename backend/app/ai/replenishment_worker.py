@@ -30,6 +30,9 @@ from app.schemas.reports import ModelSource, ReplenishmentRow
 
 LOG = logging.getLogger(__name__)
 LOCK_ID = 605288143401
+# Treino sintético: 5 passadas, epsilon por passo e recompensa / 10.
+# Com 1 passada o DQN convergia para "compre 3" fixo (custo 16.564 vs ~12.500 das bases).
+DEMO_TRAINING = {"passes": 5, "epsilon_by_step": True, "reward_scale": 10.0}
 
 
 @dataclass(frozen=True)
@@ -160,6 +163,8 @@ def _process(db: Session, config: WorkerConfig) -> str:
         "training": asdict(training),
         "training_seeds": TRAIN_SEEDS,
     }
+    if config.source == "synthetic":
+        model_config["demo_training"] = DEMO_TRAINING
     plan = None
     scenario_name = "synthetic_inventory_v1"
     if config.source == "legacy_calibrated":
@@ -222,7 +227,7 @@ def _process(db: Session, config: WorkerConfig) -> str:
         run_id = str(uuid4())
         path = checkpoint_dir / f"{run_id}.pt"
         if plan is None:
-            policy, metadata = train_demo(path, config.seed)
+            policy, metadata = train_demo(path, config.seed, **DEMO_TRAINING)
             evaluation = evaluate(policy, metadata, config.revision)
         else:
             policy, metadata, evaluation = _train_calibrated(path, plan, training, config.revision, config.source)
